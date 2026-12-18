@@ -109,8 +109,8 @@ function update(){
  for(let i=sweets.length-1;i>=0;i--){let s=sweets[i];if(Math.hypot(s.x-player.x,s.y-(player.y-8))<31){score+=10;scoreEl.textContent=score;burst(s.x,s.y);sweets.splice(i,1);beep(850,.05)}}
  for(const p of particles){p.x+=p.vx;p.y+=p.vy;p.life--}particles=particles.filter(p=>p.life>0);
 }
-function draw(){ctx.clearRect(0,0,W,H);drawBackground();const gy=H*.72;obstacles.forEach(drawObstacle);sweets.forEach(drawSweet);particles.forEach(p=>{ctx.globalAlpha=p.life/25;ctx.fillStyle='#ffd76b';ctx.beginPath();ctx.arc(p.x,p.y,3,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1});drawPlayer();if(playing)requestAnimationFrame(loop)}
-function loop(){update();draw();if(playing)requestAnimationFrame(loop)}
+function draw(){ctx.clearRect(0,0,W,H);drawBackground();obstacles.forEach(drawObstacle);sweets.forEach(drawSweet);particles.forEach(p=>{ctx.globalAlpha=p.life/25;ctx.fillStyle='#ffd76b';ctx.beginPath();ctx.arc(p.x,p.y,3,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1});drawPlayer()}
+function loop(){if(!playing)return;update();draw();if(playing)requestAnimationFrame(loop)}
 draw();
 })();
 </script>
