@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#10142b">
+<title>जलेबी जंप — एक देसी रनर</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#10142b;font-family:system-ui,-apple-system,"Noto Sans Devanagari",sans-serif;touch-action:none}
+body{display:grid;place-items:center;background:radial-gradient(ellipse at 50% 0%,#29366d 0,#10142b 65%)}
+#wrap{position:relative;width:min(100vw,900px);height:min(100dvh,650px);overflow:hidden;background:#151d3b;border:1px solid #ffffff22;border-radius:22px;box-shadow:0 18px 60px #0008}
+canvas{width:100%;height:100%;display:block}
+.hud{position:absolute;inset:12px 14px auto;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none;gap:8px}
+.pill{background:#0a1029c9;border:1px solid #ffffff24;border-radius:14px;padding:7px 12px;color:#fff;font-weight:800;font-size:clamp(12px,2.5vw,16px);box-shadow:0 4px 14px #0003}
+#sound{pointer-events:auto;border:1px solid #ffffff30;background:#0a1029d9;color:white;border-radius:50%;width:38px;height:38px;font-size:17px}
+.overlay{position:absolute;inset:0;display:grid;place-items:center;padding:22px;background:linear-gradient(#0a102988,#0a1029b8);text-align:center}
+.panel{width:min(92%,430px);padding:25px 22px;border:1px solid #ffffff35;border-radius:24px;background:#171f43ee;box-shadow:0 18px 50px #0008}
+h1{font-size:clamp(30px,8vw,48px);line-height:1.1;margin:0 0 8px;color:#ffd66b;text-shadow:0 3px 0 #a34d37}
+p{color:#e2e8ff;line-height:1.55;margin:10px 0 18px}
+button.start{border:0;border-radius:16px;padding:13px 28px;background:linear-gradient(135deg,#ffb84d,#ff6e59);color:#29132a;font-size:18px;font-weight:900;box-shadow:0 5px 0 #a84645;cursor:pointer}
+.small{font-size:12px;color:#b9c5ee;margin-top:15px}
+#hint{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);white-space:nowrap;color:#dce5ffb8;font-size:12px;pointer-events:none}
+.hidden{display:none!important}
+@media(max-height:500px){.panel{padding:15px}.panel p{margin:6px 0 10px}.small{margin-top:8px}h1{font-size:30px}}
+</style>
+</head>
+<body>
+<div id="wrap">
+<canvas id="game" aria-label="जलेबी जंप गेम"></canvas>
+<div class="hud">
+  <div class="pill">⭐ स्कोर: <span id="score">0</span></div>
+  <div class="pill">🏆 बेस्ट: <span id="best">0</span></div>
+  <button id="sound" aria-label="ध्वनि चालू या बंद">🔊</button>
+</div>
+<div id="menu" class="overlay">
+ <div class="panel">
+  <h1>🍥 जलेबी जंप!</h1>
+  <p>चिंटू की जलेबी वाली दौड़ शुरू!<br>गड्ढों और मिर्ची से बचो, जलेबियाँ बटोरते जाओ।</p>
+  <button class="start" id="play">खेल शुरू करो ▶</button>
+  <div class="small">मोबाइल: स्क्रीन पर टैप = कूदो · कंप्यूटर: Space / ↑</div>
+ </div>
+</div>
+<div id="over" class="overlay hidden">
+ <div class="panel">
+  <h1>अरे बाप रे! 😵</h1>
+  <p id="result">चिंटू की जलेबी गिर गई!</p>
+  <button class="start" id="again">फिर से खेलो ↻</button>
+  <div class="small">टिप: सही समय पर टैप करके बाधा पार करो।</div>
+ </div>
+</div>
+<div id="hint">टैप करके कूदो • ⭐ जलेबी पकड़ो</div>
+</div>
+<script>
+(()=>{
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+const wrap=document.getElementById('wrap'),scoreEl=document.getElementById('score'),bestEl=document.getElementById('best');
+const menu=document.getElementById('menu'),over=document.getElementById('over'),result=document.getElementById('result');
+let W=800,H=500,dpr=1,playing=false,score=0,best=+(localStorage.getItem('jalebiBest')||0),speed=5,frame=0,ground=0,obstacles=[],sweets=[],particles=[],soundOn=true,audioCtx=null;
+bestEl.textContent=best;
+const player={x:105,y:0,vy:0,r:22,jumps:0,rot:0};
+function resize(){const r=wrap.getBoundingClientRect();W=r.width;H=r.height;dpr=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(W*dpr);canvas.height=Math.round(H*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);player.x=Math.max(65,W*.14);player.y=H*.72-22}
+window.addEventListener('resize',resize);resize();
+function beep(freq=440,dur=.07){if(!soundOn)return;try{audioCtx ||= new (window.AudioContext||window.webkitAudioContext)();const o=audioCtx.createOscillator(),g=audioCtx.createGain();o.frequency.value=freq;o.type='sine';g.gain.setValueAtTime(.07,audioCtx.currentTime);g.gain.exponentialRampToValueAtTime(.001,audioCtx.currentTime+dur);o.connect(g);g.connect(audioCtx.destination);o.start();o.stop(audioCtx.currentTime+dur)}catch(e){}}
+function jump(){if(!playing)return;if(player.jumps<2){player.vy=player.jumps===0?-H*.022:-H*.018;player.jumps++;beep( player.jumps===1?520:720)}}
+function start(){score=0;speed=5;frame=0;obstacles=[];sweets=[];particles=[];player.y=H*.72-22;player.vy=0;player.jumps=0;player.rot=0;playing=true;menu.classList.add('hidden');over.classList.add('hidden');scoreEl.textContent='0';beep(600)}
+function end(){playing=false;beep(150,.2);if(score>best){best=score;localStorage.setItem('jalebiBest',best);bestEl.textContent=best}result.textContent=`तुमने ${score} जलेबियाँ कमाईं! ${score>=best?'नया रिकॉर्ड! 🏆':'एक और कोशिश?'}`;over.classList.remove('hidden')}
+document.getElementById('play').onclick=start;document.getElementById('again').onclick=start;
+document.getElementById('sound').onclick=()=>{soundOn=!soundOn;document.getElementById('sound').textContent=soundOn?'🔊':'🔇';if(soundOn)beep()};
+canvas.addEventListener('pointerdown',e=>{e.preventDefault();jump()});
+window.addEventListener('keydown',e=>{if(['Space','ArrowUp','KeyW'].includes(e.code)){e.preventDefault();if(!playing){start()}else jump() }});
+function rounded(x,y,w,h,r,color){ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill()}
+function drawBackground(){
+ const sky=ctx.createLinearGradient(0,0,0,H);sky.addColorStop(0,'#26396c');sky.addColorStop(1,'#f08b76');ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
+ // stars / distant city
+ for(let i=0;i<22;i++){let x=(i*137-frame*.25)%(W+40);if(x<0)x+=W;ctx.fillStyle='#fff8';ctx.beginPath();ctx.arc(x,35+(i*47)%(H*.38),1.5,0,Math.PI*2);ctx.fill()}
+ ctx.fillStyle='#222b50';for(let i=0;i<12;i++){let bw=35+(i*17)%45,bx=(i*93-frame*.45)%(W+90);if(bx< -70)bx+=W+90;let bh=H*(.12+((i*13)%20)/100);ctx.fillRect(bx,H*.72-bh,bw,bh);for(let wy=H*.72-bh+10;wy<H*.72-5;wy+=13)for(let wx=bx+8;wx<bx+bw-5;wx+=13){ctx.fillStyle='#ffd87988';ctx.fillRect(wx,wy,4,5)}ctx.fillStyle='#222b50'}
+ const gy=H*.72;ctx.fillStyle='#34435b';ctx.fillRect(0,gy,W,H-gy);ctx.fillStyle='#f8b45d';ctx.fillRect(0,gy,W,5);
+ ctx.strokeStyle='#f7d58b';ctx.lineWidth=3;ctx.setLineDash([20,18]);ctx.lineDashOffset=-frame*speed;ctx.beginPath();ctx.moveTo(0,gy+35);ctx.lineTo(W,gy+35);ctx.stroke();ctx.setLineDash([]);
+}
+function drawPlayer(){
+ ctx.save();ctx.translate(player.x,player.y);ctx.rotate(player.rot);
+ // shadow
+ ctx.fillStyle='#1118';ctx.beginPath();ctx.ellipse(0,25,25,6,0,0,Math.PI*2);ctx.fill();
+ // legs
+ ctx.strokeStyle='#27304f';ctx.lineWidth=7;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(-7,12);ctx.lineTo(-13,22);ctx.moveTo(8,12);ctx.lineTo(15,21);ctx.stroke();
+ // body
+ rounded(-16,-13,32,29,10,'#22c5ad');rounded(-13,-9,26,8,5,'#a8fff0');
+ // face
+ ctx.fillStyle='#f6c18e';ctx.beginPath();ctx.arc(0,-23,17,0,Math.PI*2);ctx.fill();
+ // hair + bandana
+ ctx.fillStyle='#34233a';ctx.beginPath();ctx.arc(0,-28,17,Math.PI,Math.PI*2);ctx.fill();ctx.fillStyle='#ff654f';ctx.fillRect(-16,-29,32,6);
+ ctx.fillStyle='#24213b';ctx.beginPath();ctx.arc(6,-22,2.2,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.arc(-5,-22,2.2,0,Math.PI*2);ctx.fill();
+ ctx.strokeStyle='#a94e4c';ctx.lineWidth=2;ctx.beginPath();ctx.arc(0,-17,5,.15,Math.PI-.15);ctx.stroke();
+ // scarf
+ ctx.fillStyle='#ffcf54';ctx.beginPath();ctx.moveTo(12,-7);ctx.lineTo(27,1);ctx.lineTo(15,5);ctx.closePath();ctx.fill();
+ ctx.restore();
+}
+function drawObstacle(o){ctx.save();ctx.translate(o.x,o.y);if(o.type==='pit'){ctx.fillStyle='#11182e';ctx.beginPath();ctx.ellipse(0,7,27,11,0,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#ffb65f';ctx.lineWidth=3;ctx.beginPath();ctx.arc(0,7,27,Math.PI,Math.PI*2);ctx.stroke()}else{ctx.fillStyle='#e94f53';ctx.beginPath();ctx.moveTo(-17,12);ctx.quadraticCurveTo(-24,-8,-6,-22);ctx.quadraticCurveTo(12,-25,19,-4);ctx.quadraticCurveTo(25,14,0,17);ctx.fill();ctx.fillStyle='#ffcb70';ctx.beginPath();ctx.arc(3,-6,3,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#f5d9a0';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(0,15);ctx.lineTo(0,24);ctx.stroke()}ctx.restore()}
+function drawSweet(s){ctx.save();ctx.translate(s.x,s.y);ctx.rotate(frame*.045);ctx.strokeStyle='#ffad35';ctx.lineWidth=7;ctx.beginPath();ctx.arc(0,0,10,0,Math.PI*2);ctx.stroke();ctx.strokeStyle='#ffe17a';ctx.lineWidth=3;ctx.beginPath();ctx.arc(0,0,5,0,Math.PI*2);ctx.stroke();ctx.restore()}
+function burst(x,y){for(let i=0;i<9;i++)particles.push({x,y,vx:(Math.random()-.5)*5,vy:(Math.random()-.7)*5,life:25})}
+function update(){
+ if(!playing)return;frame++;speed=Math.min(10,5+score*.012);const gy=H*.72;
+ player.vy+=.72;player.y+=player.vy; if(player.y>gy-22){player.y=gy-22;player.vy=0;player.jumps=0}player.rot=player.vy*.012;
+ if(frame%Math.max(48,Math.floor(90-score*.12))===0){let type=Math.random()<.28?'pit':'pepper';obstacles.push({x:W+35,y:gy-5,type})}
+ if(frame%76===0)sweets.push({x:W+25,y:gy-75-Math.random()*75});
+ obstacles.forEach(o=>o.x-=speed);sweets.forEach(s=>s.x-=speed);
+ obstacles=obstacles.filter(o=>o.x>-60);sweets=sweets.filter(s=>s.x>-30);
+ for(const o of obstacles){let dx=Math.abs(o.x-player.x),dy=Math.abs((o.y-15)-(player.y+5));if(o.type==='pepper'&&dx<27&&dy<34)end();if(o.type==='pit'&&dx<24&&player.y>gy-45)end()}
+ for(let i=sweets.length-1;i>=0;i--){let s=sweets[i];if(Math.hypot(s.x-player.x,s.y-(player.y-8))<31){score+=10;scoreEl.textContent=score;burst(s.x,s.y);sweets.splice(i,1);beep(850,.05)}}
+ for(const p of particles){p.x+=p.vx;p.y+=p.vy;p.life--}particles=particles.filter(p=>p.life>0);
+}
+function draw(){ctx.clearRect(0,0,W,H);drawBackground();const gy=H*.72;obstacles.forEach(drawObstacle);sweets.forEach(drawSweet);particles.forEach(p=>{ctx.globalAlpha=p.life/25;ctx.fillStyle='#ffd76b';ctx.beginPath();ctx.arc(p.x,p.y,3,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1});drawPlayer();if(playing)requestAnimationFrame(loop)}
+function loop(){update();draw();if(playing)requestAnimationFrame(loop)}
+draw();
+})();
+</script>
+</body>
+</html>
